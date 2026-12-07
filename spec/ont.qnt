@@ -7,74 +7,155 @@ module ont {
         | Inactive
         | Destroyed
 
-    // OAM-facing actions.
-    //
-    // These actions are asynchronous and may be cancelled, fail or succeed.
-    // Each scheduled action will eventually result in one of the OAM-facing
-    // observable outputs below.
-    //
-    // Actions execution order is guaranteed to be sequential, i.e. the next action
-    // will not be executed until the previous one has completed and notified.
-    // 
-    // Requests are enqueued on receipt. When processed, a request replaces any
-    // delayed task, which is cancelled. Scheduled tasks cannot be cancelled.
-    // A delayed task can be scheduled only after the current task has completed,
-    // notified, and the execution slot has rotated.
-    //
-    // The destroy action cannot be cancelled and is guaranteed to be completed
-    // successfully. Once its request is processed, subsequent requests will
-    // result in an error output and will not affect the destruction process.
+    type Request = {
+        id: int,
+        desiredState: State,
+    }
 
-    action activate
-    action deactivate
-    action destroy
+    type Result =
+        | Cancelled
+        | Succeeded
+        | Failed
+    
+    type Completion = {
+        req: Request,
+        res: Result,
+    }
+    
+    type Option[a] =
+        | Some(a)
+        | None
 
-    // Hardware indications.
-    //
-    // There is no guarantee on hardware indications order. Hardware behavior is
-    // defined by uncertainties and specific hardware assumptions.
+    var pendingRequest: Option[Request]
+    var activeRequest: Option[Request]
+    var owedCompletions: Set[Completion]
+    var nextRequestId: int
 
-    action hwActivated
-    action hwDeactivated
-    action hwError
+    def hasPending(state: Option[State]): bool = match pendingRequest {
+        | None => false
+        | Some(r) => match (state) {
+            | Some(s) => r.desiredState == s
+            | None => true
+        }
+    }
 
-    // Hardware state synchronization indication. Reported state is guaranteed
-    // to be valid only at the time of receiving the indication. By the time the
-    // indication is processed, the hardware state may have changed and
-    // corresponding indications are in order to be processed.
-    action hwSynced
+    def hasActive(state: Option[State]): bool = match activeRequest {
+        | None => false
+        | Some(r) => match (state) {
+            | Some(s) => r.desiredState == s
+            | None => true
+        }
+    }
+
+    def isDestructionRequested = or {
+        hasPending(Some(Destroyed)),
+        hasActive(Some(Destroyed)),
+    }
+
+    pure def cancellationObligation(req: Option[Request]): Set[Completion] = {
+        match req {
+            | None => Set()
+            | Some(r) => Set({ req: r, res: Cancelled })
+        }
+    }
+
+    val activeCompletions =
+        match activeRequest {
+            | None => Set()
+            | Some(r) =>
+                if (r.desiredState == Destroyed) {
+                    Set({ req: r, res: Succeeded })
+                } else {
+                    Set(
+                        { req: r, res: Succeeded },
+                        { req: r, res: Failed },
+                    )
+                }
+        }
+
+    val allowedCompletions =
+        owedCompletions.union(activeCompletions)
+
+    action init = all {
+        pendingRequest' = None,
+        activeRequest' = None,
+        owedCompletions' = Set(),
+        nextRequestId' = 0,
+    }
+
+    action activate = request(Active)
+    action deactivate = request(Inactive)
+    action destroy = request(Destroyed) 
+
+    action request(desiredState: State): bool = {
+        val req: Request = {
+            id: nextRequestId,
+            desiredState: desiredState,
+        }
+
+        all {
+            nextRequestId' = nextRequestId + 1,
+
+            if (isDestructionRequested) all {
+                pendingRequest' = pendingRequest,
+                activeRequest' = activeRequest,
+
+                owedCompletions' = owedCompletions.union(
+                    Set({ req: req, res: Failed })
+                ),
+            } else all {
+                if (hasActive(None)) all {
+                    pendingRequest' = Some(req),
+                    activeRequest' = activeRequest,
+
+                    owedCompletions' = owedCompletions.union(
+                        cancellationObligation(pendingRequest)
+                    )
+                } else all {
+                    pendingRequest' = None,
+                    activeRequest' = Some(req),
+                    owedCompletions' = owedCompletions,
+                },
+            }
+        }
+    }
+
+    action completed(completion: Completion): bool = all {
+        allowedCompletions.contains(completion),
+
+        nextRequestId' = nextRequestId,
+
+        if (owedCompletions.contains(completion))
+            all {
+                pendingRequest' = pendingRequest,
+                activeRequest' = activeRequest,
+                owedCompletions' = owedCompletions.exclude(Set(completion)),
+            }
+        else
+            all {
+                pendingRequest' = None,
+                activeRequest' = pendingRequest,
+                owedCompletions' = owedCompletions,
+            }
+    }
 
     action input = any {
         activate,
         deactivate,
         destroy,
-        hwActivated,
-        hwDeactivated,
-        hwError,
     }
 
-    // OAM-facing indications (IOTS outputs).
-    //
-    // There are several cases where the system could produce
-    // an observable output:
-    //   1. An ongoing action has been completed successfully.
-    //   2. An ongoing action has been cancelled by the OAM.
-    //   3. An ongoing action has failed due to an error.
-    //   4. Hardware has produced an indication that is not related to any
-    //      ongoing action (e.g. ONT deactivation due to failure).
-    //
-    // It's guaranteed that before notification of an error, occurred during
-    // state transition, the system will be moved in the stable state, both
-    // observed and physical. In the absence of scheduled OAM requests, the
-    // system produces no further outputs.
+    action output = all {
+        allowedCompletions != Set(),
 
-    action completed
-    action deactivated
+        {
+            nondet ind = allowedCompletions.oneOf()
+            completed(ind)
+        }
+    }
 
-    action output = any {
-        completed,
-        deactivated,
-        hwActivate,
-        hwDeactivate,
+    action step = any {
+        input,
+        output,
     }
 }
