@@ -30,6 +30,7 @@ module ont {
     var activeRequest: Option[Request]
     var owedCompletions: Set[Completion]
     var nextRequestId: int
+    var terminated: bool
 
     def hasPending(state: Option[State]): bool = match pendingRequest {
         | None => false
@@ -52,6 +53,12 @@ module ont {
         hasActive(Some(Destroyed)),
     }
 
+    def finalObligation(req: Request): Set[Completion] =
+        if (owedCompletions != Set())
+            Set()
+        else
+            Set({ req: req, res: Succeeded })
+
     pure def cancellationObligation(req: Option[Request]): Set[Completion] = {
         match req {
             | None => Set()
@@ -63,14 +70,13 @@ module ont {
         match activeRequest {
             | None => Set()
             | Some(r) =>
-                if (r.desiredState == Destroyed) {
-                    Set({ req: r, res: Succeeded })
-                } else {
+                if (r.desiredState == Destroyed)
+                    finalObligation(r)
+                else
                     Set(
                         { req: r, res: Succeeded },
                         { req: r, res: Failed },
                     )
-                }
         }
 
     val allowedCompletions =
@@ -81,6 +87,7 @@ module ont {
         activeRequest' = None,
         owedCompletions' = Set(),
         nextRequestId' = 0,
+        terminated' = false
     }
 
     action activate = request(Active)
@@ -94,7 +101,10 @@ module ont {
         }
 
         all {
+            not(terminated),
+
             nextRequestId' = nextRequestId + 1,
+            terminated' = terminated,
 
             if (isDestructionRequested) all {
                 pendingRequest' = pendingRequest,
@@ -124,6 +134,7 @@ module ont {
         allowedCompletions.contains(completion),
 
         nextRequestId' = nextRequestId,
+        terminated' = completion.req.desiredState == Destroyed,
 
         if (owedCompletions.contains(completion))
             all {
@@ -137,6 +148,19 @@ module ont {
                 activeRequest' = pendingRequest,
                 owedCompletions' = owedCompletions,
             }
+    }
+
+    action completeRequest(id: int): bool = {
+        val candidates = allowedCompletions.filter(c => c.req.id == id)
+
+        all {
+            candidates != Set(),
+
+            {
+                nondet completion = candidates.oneOf()
+                completed(completion)
+            }
+        }
     }
 
     action input = any {
@@ -158,4 +182,96 @@ module ont {
         input,
         output,
     }
+
+    val pendingRequiresActive =
+        hasPending(None).implies(hasActive(None))
+
+    val distinctRequests =
+        match activeRequest {
+            | None => true
+            | Some(a) => match pendingRequest {
+                | None => true
+                | Some(p) => a.id != p.id
+            }
+        }
+
+    val validOwedResults =
+        owedCompletions.forall(c =>
+            c.res != Succeeded
+        )
+
+    val destructionCannotBeCancelled =
+        owedCompletions.forall(c =>
+            (c.req.desiredState == Destroyed)
+                .implies(c.res != Cancelled)
+        )
+
+    val destructionHasPriority =
+        isDestructionRequested.implies(
+            not(hasPending(None)) or
+            hasPending(Some(Destroyed))
+        )
+
+    val terminatedIsEmpty =
+        terminated.implies(and {
+            pendingRequest == None,
+            activeRequest == None,
+            owedCompletions == Set(),
+        })
+
+    val structuralSafety = all {
+        pendingRequiresActive,
+        distinctRequests,
+        validOwedResults,
+        destructionCannotBeCancelled,
+        destructionHasPriority,
+        terminatedIsEmpty,
+    }
+
+    run supersessionTest =
+        init
+            .then(activate)
+            .then(deactivate)
+            .then(activate)
+            .expect(and {
+                activeRequest == Some({
+                    id: 0,
+                    desiredState: Active,
+                }),
+
+                pendingRequest == Some({
+                    id: 2,
+                    desiredState: Active,
+                }),
+
+                owedCompletions == Set({
+                    req: {
+                        id: 1,
+                        desiredState: Inactive,
+                    },
+                    res: Cancelled,
+                })
+            })
+
+    run promotionTest =
+        init
+            .then(activate)
+            .then(deactivate)
+            .then(completed({
+                req: {
+                    id: 0,
+                    desiredState: Active,
+                },
+                res: Succeeded,
+            }))
+            .expect(all {
+                activeRequest == Some({
+                    id: 1,
+                    desiredState: Inactive,
+                }),
+
+                pendingRequest == None,
+                owedCompletions == Set(),
+            })
+
 }
