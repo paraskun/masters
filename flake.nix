@@ -19,7 +19,14 @@
         in
         {
           default = pkgs.mkShell {
-            packages = [ pkgs.quint ];
+            packages = [
+              pkgs.quint
+              pkgs.nodejs
+              pkgs.go-task
+              pkgs.parallel
+              pkgs.typst
+              pkgs.tinymist
+            ];
           };
         });
     };
