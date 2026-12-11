@@ -1,0 +1,55 @@
+version: '3'
+
+tasks:
+  ont-check:
+    deps:
+      - ont-test
+      - ont-verify-apalache
+      - ont-verify-tlc
+      - ont-verify-temporal
+    cmds:
+      - echo "Done."
+
+  ont-test:
+    cmds:
+      - quint typecheck spec/ont.qnt
+      - quint test spec/ont.qnt
+    
+  ont-verify-apalache:
+    cmds:
+      - >
+        parallel -j 2 quint verify spec/ont.qnt
+        --max-steps 12
+        --server-endpoint localhost:882{%}
+        --invariant {}
+        ::: structuralSafety conservationSafety
+
+  ont-verify-tlc:
+    cmds:
+      - >
+        parallel -j 2 quint verify spec/ont.qnt
+        --backend tlc
+        --step boundedStep
+        --server-endpoint localhost:882{%}
+        --invariant {}
+        ::: structuralSafety conservationSafety
+    
+  ont-verify-temporal:
+    cmds:
+      - quint verify spec/ont.qnt --backend tlc --step boundedStep --temporal liveness
+
+  hw-check:
+    deps:
+      - hw-test
+      - hw-verify-temporal
+    cmds:
+      - echo "Done."
+
+  hw-test:
+    cmds:
+      - quint typecheck spec/hw.qnt
+      - quint test spec/hw.qnt
+
+  hw-verify-temporal:
+    cmds:
+      - quint verify spec/hw.qnt --backend tlc --step boundedStep --temporal liveness
