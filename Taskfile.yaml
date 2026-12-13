@@ -1,46 +1,48 @@
 version: '3'
 
 tasks:
-  ont-check:
+  oam-check:
     deps:
-      - ont-test
-      - ont-verify-apalache
-      - ont-verify-tlc
-      - ont-verify-temporal
+      - oam-test
+      - oam-verify-apalache
+      - oam-verify-tlc
+      - oam-verify-temporal
     cmds:
       - echo "Done."
 
-  ont-test:
+  oam-test:
     cmds:
-      - quint typecheck spec/ont.qnt
-      - quint test spec/ont.qnt
+      - quint typecheck spec/oam.qnt
+      - quint test spec/oam.qnt
     
-  ont-verify-apalache:
+  oam-verify-apalache:
     cmds:
       - >
-        parallel -j 2 quint verify spec/ont.qnt
+        parallel -j 2 quint verify spec/oam.qnt
         --max-steps 12
         --server-endpoint localhost:882{%}
         --invariant {}
         ::: structuralSafety conservationSafety
 
-  ont-verify-tlc:
+  oam-verify-tlc:
     cmds:
       - >
-        parallel -j 2 quint verify spec/ont.qnt
+        parallel -j 2 quint verify spec/oam.qnt
         --backend tlc
         --step boundedStep
         --server-endpoint localhost:882{%}
         --invariant {}
         ::: structuralSafety conservationSafety
     
-  ont-verify-temporal:
+  oam-verify-temporal:
     cmds:
-      - quint verify spec/ont.qnt --backend tlc --step boundedStep --temporal liveness
+      - quint verify spec/oam.qnt --backend tlc --step boundedStep --temporal liveness
 
   hw-check:
     deps:
       - hw-test
+      - hw-verify-apalache
+      - hw-verify-tlc
       - hw-verify-temporal
     cmds:
       - echo "Done."
@@ -50,6 +52,36 @@ tasks:
       - quint typecheck spec/hw.qnt
       - quint test spec/hw.qnt
 
+  hw-verify-apalache:
+    cmds:
+      - >
+        parallel -j 1 quint verify spec/hw.qnt
+        --max-steps 12
+        --server-endpoint localhost:882{%}
+        --invariant {}
+        ::: conservationSafety
+
+  hw-verify-tlc:
+    cmds:
+      - >
+        parallel -j 1 quint verify spec/hw.qnt
+        --backend tlc
+        --step boundedStep
+        --server-endpoint localhost:882{%}
+        --invariant {}
+        ::: conservationSafety
+
   hw-verify-temporal:
     cmds:
       - quint verify spec/hw.qnt --backend tlc --step boundedStep --temporal liveness
+
+  ont-check:
+    deps:
+      - ont-test
+    cmds:
+      - echo "Done."
+
+  ont-test:
+    cmds:
+      - quint typecheck spec/ont.qnt
+      - quint test spec/ont.qnt

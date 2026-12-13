@@ -27,7 +27,7 @@ module hw {
         | ActivationFailed
         | Deactivated
 
-    // --- Behavioral state (observable) ---
+    // --- Behavioral state ---
 
     var state: State
     var nextRequestId: int
@@ -43,6 +43,8 @@ module hw {
     var issuedRequests: List[Request]
     var acceptedRequests: List[Request]
     var completedRequests: List[Request]
+
+    var generatedIndications: List[Indication]
 
     // --- Supporting definitions ---
 
@@ -78,6 +80,7 @@ module hw {
         issuedRequests' = List(),
         acceptedRequests' = List(),
         completedRequests' = List(),
+        generatedIndications' = List(),
     }
 
     action activate = request(Active)
@@ -123,6 +126,7 @@ module hw {
             // aux
             issuedRequests' = issuedRequests.append(req),
             completedRequests' = completedRequests,
+            generatedIndications' = generatedIndications,
         }
     }
 
@@ -141,6 +145,7 @@ module hw {
         issuedRequests' = issuedRequests,
         acceptedRequests' = acceptedRequests,
         completedRequests' = completedRequests,
+        generatedIndications' = generatedIndications,
     }
 
     action respondToRequest(id: int): bool = all {
@@ -166,6 +171,7 @@ module hw {
         issuedRequests' = issuedRequests,
         acceptedRequests' = acceptedRequests,
         completedRequests' = completedRequests.append(activeRequest.unwrap()),
+        generatedIndications' = generatedIndications.append(Activated),
     }
 
     action activationFailed = all {
@@ -184,8 +190,14 @@ module hw {
         issuedRequests' = issuedRequests,
         acceptedRequests' = acceptedRequests,
         completedRequests' = completedRequests.append(activeRequest.unwrap()),
+        generatedIndications' = generatedIndications.append(ActivationFailed),
     }
 
+    // Deactivation can only succeed.
+    // 
+    // Lower-level hardware operation can internally report failure but
+    // the observable hardware contract still guarantees the Inactive state
+    // and Deactivated indication.
     action deactivationSucceeded = all {
         hasActive(Inactive),
         activeRequestResponded,
@@ -202,6 +214,7 @@ module hw {
         issuedRequests' = issuedRequests,
         acceptedRequests' = acceptedRequests,
         completedRequests' = completedRequests.append(activeRequest.unwrap()),
+        generatedIndications' = generatedIndications.append(Deactivated),
     }
 
     action deactivated = all {
@@ -220,6 +233,7 @@ module hw {
         issuedRequests' = issuedRequests,
         acceptedRequests' = acceptedRequests,
         completedRequests' = completedRequests,
+        generatedIndications' = generatedIndications.append(Deactivated),
     }
 
     action complete = any {
@@ -258,6 +272,7 @@ module hw {
         issuedRequests' = issuedRequests,
         acceptedRequests' = acceptedRequests,
         completedRequests' = completedRequests,
+        generatedIndications' = generatedIndications,
     }
 
     action input = any {
@@ -276,12 +291,26 @@ module hw {
         output,
     }
 
+    // --- Conservation Verification ---
+
+    val indicationConservation =
+        generatedIndications == notifiedIndications.concat(owedIndications)
+
+    val conservationSafety = and {
+        indicationConservation
+    }
+
     // --- Temporal Verification ---
 
     pure val MAX_REQ = 6
 
+    pure val MAX_IND = MAX_REQ * 2
+
     pure val REQ_IDS =
         0.to(MAX_REQ - 1)
+
+    pure val IND_SEQ =
+        0.to(MAX_IND - 1)
 
     val issuedIds =
         issuedRequests.listMap(r => r.id)
@@ -329,14 +358,28 @@ module hw {
         )
     )
 
+    temporal notificationFairness =
+        notify.weakFair(Set(notifiedIndications))
+
+    temporal eventualNotification = IND_SEQ.forall(wm =>
+        always(
+            (generatedIndications.length() > wm)
+                .implies(
+                    eventually(notifiedIndications.length() > wm)
+                )
+        )
+    )
+
     temporal liveness =
         and {
             admissionFairness,
             completionFairness,
+            notificationFairness,
         }.implies(
             and {
                 eventualAdmission,
                 eventualCompletion,
+                eventualNotification,
             }
         )
 
@@ -385,6 +428,69 @@ module hw {
                         },
                         res: Rejected,
                     },
+                ),
+            })
+
+    run delayedIndicationTest =
+        init
+            .then(activate)
+            .then(respond)
+            .then(activationSucceeded)
+            .expect(and {
+                state == Active,
+                activeRequest == None,
+                owedIndications == List(Activated),
+                notifiedIndications == List(),
+            })
+            .then(notify)
+            .expect(and {
+                state == Active,
+                owedIndications == List(),
+                notifiedIndications == List(Activated),
+            })
+
+    run multipleOwedIndicationsTest =
+        init
+            .then(activate)
+            .then(respond)
+            .then(activationSucceeded)
+            .then(deactivated)
+            .expect(and {
+                state == Inactive,
+                owedIndications == List(Activated, Deactivated),
+            })
+            .then(notify)
+            .then(notify)
+            .expect(and {
+                state == Inactive,
+                notifiedIndications == List(Activated, Deactivated),
+            })
+
+    run requestAdmissionWhileIndicationIsPending =
+        init
+            .then(activate)
+            .then(respond)
+            .expect(and {
+                reportedResponses == List(
+                    {
+                        req: { id: 0, desiredState: Active },
+                        res: Accepted,
+                    }
+                ),
+            })
+            .then(activationSucceeded)
+            .then(deactivate)
+            .then(respond)
+            .expect(and {
+                reportedResponses == List(
+                    {
+                        req: { id: 0, desiredState: Active },
+                        res: Accepted,
+                    },
+                    {
+                        req: { id: 1, desiredState: Inactive },
+                        res: Accepted,
+                    }
                 ),
             })
 }
