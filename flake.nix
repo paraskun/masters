@@ -20,13 +20,13 @@
         {
           default = pkgs.mkShell {
             packages = [
-              pkgs.quint
-              pkgs.nodejs
               pkgs.go-task
-              pkgs.parallel
               pkgs.typst
               pkgs.tinymist
+              pkgs.liberation_ttf
             ];
+
+            TYPST_FONT_PATHS = "${pkgs.liberation_ttf}/share/fonts";
           };
         });
     };

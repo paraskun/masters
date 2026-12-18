@@ -1,0 +1,124 @@
+# Источники отчёта. Формат — Hayagriva YAML, его ожидает #bibliography.
+# Ключи совпадают с @key в report.typ.
+# Из заметок и внешних материалов: Lamport2002, HIERONS201270,
+# tange_2026_23745544. Восстановлены по общим данным и требуют сверки
+# с первоисточником: Tretmans2008 (страницы, том LNCS), Lamport1994TLA,
+# AlpernSchneider1985, Konnov2019Apalache (номер статьи), Yu1999TLC,
+# UttingLegeard2007, Quint (реквизиты издания).
+
+Lamport2002:
+  type: book
+  title: "Specifying Systems: The TLA+ Language and Tools for Hardware and Software Engineers"
+  author: "Lamport, Leslie"
+  date: 2002
+  publisher: Addison-Wesley
+  location: Boston
+  # ISBN 0-321-14306-X — внесён комментарием: формат поля ISBN в Hayagriva
+  # различается между версиями Typst, при необходимости добавляется полем isbn.
+
+Lamport1994TLA:
+  type: article
+  title: The Temporal Logic of Actions
+  author: "Lamport, Leslie"
+  date: 1994
+  parent:
+    type: periodical
+    title: ACM Transactions on Programming Languages and Systems
+  volume: 16
+  issue: 3
+  page-range: 872-923
+
+HIERONS201270:
+  type: article
+  title: The Complexity of Asynchronous Model Based Testing
+  author: "Hierons, Robert M."
+  date: 2012
+  parent:
+    type: periodical
+    title: Theoretical Computer Science
+  volume: 451
+  page-range: 70-82
+  doi: 10.1016/j.tcs.2012.05.038
+  url: https://www.sciencedirect.com/science/article/pii/S0304397512005324
+
+Tretmans2008:
+  type: chapter
+  title: Model Based Testing with Labelled Transition Systems
+  author: "Tretmans, Jan"
+  date: 2008
+  parent:
+    type: proceedings
+    title: Formal Methods and Testing
+    publisher: Springer
+    location: Berlin
+    volume: 4949
+  page-range: 1-38
+
+AlpernSchneider1985:
+  type: article
+  title: Defining Liveness
+  author:
+    - "Alpern, Bowen"
+    - "Schneider, Fred B."
+  date: 1985
+  parent:
+    type: periodical
+    title: Information Processing Letters
+  volume: 21
+  issue: 4
+  page-range: 181-185
+
+Konnov2019Apalache:
+  type: article
+  title: TLA+ Model Checking Made Symbolic
+  author:
+    - "Konnov, Igor"
+    - "Kukovec, Jure"
+    - "Tran, Thanh-Hai"
+  date: 2019
+  parent:
+    type: periodical
+    title: Proceedings of the ACM on Programming Languages
+  volume: 3
+  issue: OOPSLA
+
+Yu1999TLC:
+  type: chapter
+  title: Model Checking TLA+ Specifications
+  author:
+    - "Yu, Yuan"
+    - "Manolios, Panagiotis"
+    - "Lamport, Leslie"
+  date: 1999
+  parent:
+    type: proceedings
+    title: "Correct Hardware Design and Verification Methods (CHARME'99)"
+    publisher: Springer
+    location: Berlin
+    volume: 1703
+  page-range: 54-66
+
+UttingLegeard2007:
+  type: book
+  title: "Practical Model-Based Testing: A Tools Approach"
+  author:
+    - "Utting, Mark"
+    - "Legeard, Bruno"
+  date: 2007
+  publisher: Morgan Kaufmann
+  location: San Francisco
+
+tange_2026_23745544:
+  type: misc
+  title: "GNU Parallel 20261022 ('Lycée')"
+  author: "Tange, Ole"
+  date: 2026-10-22
+  publisher: Zenodo
+  doi: 10.5281/zenodo.23745544
+  url: https://doi.org/10.5281/zenodo.23745544
+
+Quint:
+  type: web
+  title: "Quint: an executable specification language"
+  author: "Informal Systems"
+  url: https://github.com/informalsystems/quint
